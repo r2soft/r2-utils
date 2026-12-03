@@ -2,6 +2,49 @@
 declare(strict_types=1);
 
 /**
+ * Trava de ambiente: só mostra dados com APP_ENV "local", "debug", "development" ou "testing".
+ *
+ * Em qualquer outro caso, inclusive sem APP_ENV, a chamada esquecida não mostra nada: registra no log o arquivo e a
+ * linha, sem o conteúdo, e continua parando a execução quando $stop é true.
+ *
+ * Devolve true quando a exibição está bloqueada.
+ */
+if (!function_exists('r2dbg_bloqueado')) {
+    function r2dbg_bloqueado(bool $stop): bool
+    {
+        // Basta uma das fontes indicar outro ambiente para bloquear.
+        $ambientes = array_filter(
+            [getenv('APP_ENV'), $_ENV['APP_ENV'] ?? null, $_SERVER['APP_ENV'] ?? null],
+            static fn($valor) => is_string($valor) && $valor !== ''
+        );
+        if ($ambientes && !array_diff($ambientes, ['local', 'debug', 'development', 'testing'])) {
+            return false;
+        }
+
+        $origem = 'origem desconhecida';
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            if (isset($frame['file']) && $frame['file'] !== __FILE__) {
+                $origem = $frame['file'] . ':' . ($frame['line'] ?? 0);
+                break;
+            }
+        }
+        error_log('debug esquecido no código: ' . $origem);
+
+        if ($stop) {
+            if (PHP_SAPI !== 'cli') {
+                if (!headers_sent()) {
+                    http_response_code(500);
+                }
+                echo 'Não foi possível concluir a operação.';
+            }
+            exit(1);
+        }
+
+        return true;
+    }
+}
+
+/**
  * Debug moderno (à prova de OOM):
  * - Header com label, arquivo:linha (EXATA do callsite), tempo e memória
  * - Abas: Variável (default), Percurso, Trecho, Server
@@ -16,6 +59,10 @@ declare(strict_types=1);
 if (!function_exists('debug')) {
     function debug(mixed $variavel, bool $stop = true, ?string $label = ''): void
     {
+        if (r2dbg_bloqueado($stop)) {
+            return;
+        }
+
         $isCli = (PHP_SAPI === 'cli');
         $cfg   = r2dbg_cfg();
 
@@ -124,13 +171,11 @@ HTML;
         $stackItemsHtml = format_stack_html($bt);
         $breadcrumb     = format_stack_breadcrumb($bt);
 
-        // Server info (safe)
+        // Só o básico da requisição. Sessão, cookies, POST e $_SERVER trazem senhas e tokens: não entram aqui.
         $serverSafe = htmlspecialchars(var_export([
-            'GET'     => $_GET ?? null,
-            'POST'    => $_POST ?? null,
-            'COOKIE'  => $_COOKIE ?? null,
-            'SESSION' => isset($_SESSION) ? $_SESSION : null,
-            'SERVER'  => $_SERVER ?? null,
+            'METODO'  => $_SERVER['REQUEST_METHOD'] ?? null,
+            'CAMINHO' => strtok((string)($_SERVER['REQUEST_URI'] ?? ''), '?'),
+            'PHP'     => PHP_VERSION,
         ], true), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         echo <<<HTML
@@ -188,6 +233,10 @@ if (!function_exists('r2dbg_export_php_limited')) {
 if (!function_exists('debug_pre')) {
     function debug_pre(mixed $variavel, bool $stop = true, ?string $label = 'var_dump'): void
     {
+        if (r2dbg_bloqueado($stop)) {
+            return;
+        }
+
         ob_start();
         var_dump($variavel);
         $raw = ob_get_clean() ?: '';
