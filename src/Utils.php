@@ -33,12 +33,14 @@ if (!function_exists('debug_pre')) {
     }
 }
 
-function tempo_execucao()
-{
-    $inicio = $_SERVER['REQUEST_TIME'];
-    $fim = microtime(true);
-    $total = $fim - $inicio;
-    return 'Tempo de Execução: ' . number_format($total, 5) . ' ms';
+if (!function_exists('tempo_execucao')) {
+    function tempo_execucao()
+    {
+        $inicio = $_SERVER['REQUEST_TIME'];
+        $fim = microtime(true);
+        $total = $fim - $inicio;
+        return 'Tempo de Execução: ' . number_format($total, 5) . ' ms';
+    }
 }
 
 /**
