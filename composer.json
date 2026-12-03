@@ -23,7 +23,17 @@
       "R2Soft\\Utils\\": "src/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "R2Soft\\Utils\\Tests\\": "tests/"
+    }
+  },
   "require": {
+    "php": ">=8.0",
+    "ext-openssl": "*",
     "symfony/var-dumper": "^v6.0.8"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^9.6"
   }
 }
